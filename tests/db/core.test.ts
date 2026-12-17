@@ -13,6 +13,7 @@ const court = '20000000-0000-4000-8000-000000000001';
 const people: { id: string; client: typeof admin }[] = [];
 const bookings = new Set<string>();
 const program = randomUUID();
+const lesson = randomUUID();
 const origin = new Date(Date.now() + 8 * 86400000);
 function slot(hour: string) { return new Date(dateKey(origin) + 'T' + hour + ':00+09:00').toISOString(); }
 
@@ -46,7 +47,10 @@ beforeAll(async () => {
     expect(auth.error).toBeNull();
     people.push({ id: data.user!.id, client });
   }
-  const fixture = await admin.from('programs').insert({ id: program, court_id: court, kind: 'open_play', title: '경합 테스트', host: '시험', starts_at: slot('15:00'), ends_at: slot('16:00'), capacity: 1, fee: 15000 });
+  const fixture = await admin.from('programs').insert([
+    { id: program, court_id: court, kind: 'open_play', title: '오픈플레이 경합 테스트', host: '시험', starts_at: slot('15:00'), ends_at: slot('16:00'), capacity: 1, fee: 15000 },
+    { id: lesson, court_id: court, kind: 'lesson', title: '레슨 경합 테스트', host: '시험', starts_at: slot('18:00'), ends_at: slot('19:00'), capacity: 1, fee: 28000 },
+  ]);
   expect(fixture.error).toBeNull();
 });
 
@@ -55,7 +59,7 @@ afterAll(async () => {
     await admin.from('payments').delete().in('booking_id', [...bookings]);
     await admin.from('bookings').delete().in('id', [...bookings]);
   }
-  await admin.from('programs').delete().eq('id', program);
+  await admin.from('programs').delete().in('id', [program, lesson]);
   for (const person of people) await admin.auth.admin.deleteUser(person.id);
 });
 
@@ -118,13 +122,13 @@ describe('로컬 PostgreSQL / Supabase Auth', () => {
     }
   });
 
-  it('정원 1명 프로그램에서 동시 신청을 제한하고 동일 회원 요청은 재사용한다', async () => {
-    const both = await Promise.all([reserve(0,null,program), reserve(1,null,program)]);
+  it.each([['오픈플레이', program, '15:00'], ['레슨', lesson, '18:00']])('%s의 정원을 초과하지 않고 동일 회원 요청은 재사용한다', async (_, id, hour) => {
+    const both = await Promise.all([reserve(0,null,id), reserve(1,null,id)]);
     const winner = both.findIndex(result => Boolean(result.data?.id));
     expect(winner).toBeGreaterThanOrEqual(0);
     expect(both[1-winner].error?.message).toBe('PROGRAM_FULL');
-    expect((await reserve(winner,null,program)).data?.id).toBe(both[winner].data.id);
-    expect((await reserve(2,'15:00')).error?.message).toBe('SLOT_UNAVAILABLE');
+    expect((await reserve(winner,null,id)).data?.id).toBe(both[winner].data.id);
+    expect((await reserve(2,hour)).error?.message).toBe('SLOT_UNAVAILABLE');
   });
 
   it('다른 회원의 프로필·예약·결제를 읽거나 관리자 함수를 호출할 수 없다', async () => {

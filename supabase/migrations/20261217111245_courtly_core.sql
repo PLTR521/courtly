@@ -239,7 +239,7 @@ begin
   if p.state in ('paid','refunding','partially_refunded','refunded','confirming') then return p.state; end if;
   if b.state <> 'held' or p.state <> 'pending' or b.expires_at <= clock_timestamp() then raise exception 'HOLD_EXPIRED'; end if;
   update public.payments set state='confirming', payment_key=p_key, updated_at=clock_timestamp() where booking_id=b.id;
-  return 'confirming';
+  return 'confirming'::public.payment_state;
 end;
 $$;
 

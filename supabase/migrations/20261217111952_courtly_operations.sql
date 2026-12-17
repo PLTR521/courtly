@@ -31,7 +31,7 @@ revoke all on function public.can_delete_member() from public, anon, authenticat
 create trigger guard_member_deletion before delete on auth.users for each row execute function public.can_delete_member();
 
 create function public.admin_scope(p_user uuid, p_facility uuid) returns void
-language plpgsql set search_path = '' as $$
+language plpgsql stable set search_path = '' as $$
 begin
   if not exists (select 1 from public.facility_admins where facility_id=p_facility and user_id=p_user) then
     raise exception 'FORBIDDEN';
